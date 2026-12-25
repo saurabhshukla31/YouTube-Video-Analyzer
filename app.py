@@ -6,15 +6,27 @@ import logging
 from fpdf import FPDF
 import tempfile
 import os
+from html import escape
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 
-# Configure Gemini API
-genai.configure(api_key='AIzaSyAXoGGT0EVumPhv6PIRLXzt5jn_f4ON9HA')  # Replace with your actual API key
-
-# Set page config to wide mode
+# Set page config before displaying any messages.
 st.set_page_config(layout="wide")
+
+# Keep credentials outside the source tree. Streamlit Community Cloud can
+# provide the same setting through its private Secrets configuration.
+api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+if not api_key:
+    try:
+        api_key = str(st.secrets.get("GEMINI_API_KEY", "") or "").strip()
+    except (FileNotFoundError, KeyError):
+        api_key = ""
+if not api_key:
+    st.error("Gemini API key is not configured. Set GEMINI_API_KEY in the environment or Streamlit Secrets.")
+    st.stop()
+
+genai.configure(api_key=api_key)
 
 # Custom CSS for Dark Mode styling
 st.markdown("""
@@ -97,8 +109,8 @@ def generate_summary(transcript):
         )
         return response.text
     except Exception as e:
-        logging.error(f"Error generating summary: {str(e)}")
-        return f"An error occurred while generating the summary: {str(e)}"
+        logging.error("Error generating summary (%s)", type(e).__name__)
+        return "An error occurred while generating the summary. Please try again."
 
 def generate_quiz(transcript):
     try:
@@ -123,8 +135,8 @@ def generate_quiz(transcript):
 
         return response.text
     except Exception as e:
-        logging.error(f"Error generating quiz: {str(e)}")
-        return f"An error occurred while generating the quiz: {str(e)}"
+        logging.error("Error generating quiz (%s)", type(e).__name__)
+        return "An error occurred while generating the quiz. Please try again."
 
 def parse_quiz(quiz_text):
     questions = []
@@ -206,7 +218,7 @@ if url:
 
         if 'summary' in st.session_state:
             st.subheader("📌 Video Summary")
-            st.markdown(f'<div class="summary-text">{st.session_state.summary}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="summary-text">{escape(st.session_state.summary)}</div>', unsafe_allow_html=True)
             if st.button("💾 Save Summary as PDF", use_container_width=True):
                 pdf_bytes = save_summary_to_pdf(st.session_state.summary)
                 st.download_button("Download PDF", pdf_bytes, file_name="video_summary.pdf")
